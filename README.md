@@ -6,13 +6,25 @@ Várias imobiliárias na mesma aplicação, cada uma com dados isolados, inbox o
 
 ## Status
 
-**Fase atual: planejamento (Fase 0 — documentos).**  
-Código da aplicação ainda não foi gerado de propósito: o escopo pede arquitetura e backlog antes da implementação.
+**Fase atual: banco de dados (migrations Supabase + RLS + seed).**  
+Landing/app Next.js ainda não é o foco desta etapa.
 
 | Documento | Conteúdo |
 |-----------|----------|
 | [docs/PRD.md](./docs/PRD.md) | Visão, personas, MVP, requisitos, jornadas |
 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | Multi-tenant, pastas, fluxos, riscos, tarefas por fase |
+| [docs/DATABASE.md](./docs/DATABASE.md) | Schema, RLS, como migrar e validar relacionamentos |
+
+### Banco (rápido)
+
+```bash
+# Com Supabase CLI
+supabase db push          # remoto
+supabase db reset         # local + seed
+
+# Validação offline (Postgres local)
+./scripts/validate-db-local.sh
+```
 
 ## Stack (obrigatória)
 
