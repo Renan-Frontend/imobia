@@ -32,6 +32,12 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
+
+  // Webhooks Meta não usam sessão de usuário
+  if (path.startsWith("/api/webhooks/")) {
+    return supabaseResponse;
+  }
+
   const isAuthPage = path.startsWith("/login") || path.startsWith("/signup");
   const isProtected =
     path.startsWith("/dashboard") ||
