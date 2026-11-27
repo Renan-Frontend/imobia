@@ -6,9 +6,17 @@ import {
   type WhatsappWebhookPayload,
 } from "@/lib/validations/whatsapp-webhook";
 import { runImobiaAgent } from "@/server/integrations/openai/agent";
+import { OPENAI_FALLBACK_REPLY } from "@/server/integrations/openai/errors";
 import { sendWhatsappTextMessage } from "@/server/integrations/whatsapp/client";
+import { WhatsappSendError } from "@/server/integrations/whatsapp/errors";
 import { resolveWhatsappAccessToken } from "@/server/integrations/whatsapp/token";
 import { evaluateCustomerCareWindow } from "@/server/integrations/whatsapp/window";
+import { writeAuditLog } from "@/server/observability/audit";
+import { logStructured } from "@/server/observability/logger";
+import {
+  assertWithinQuota,
+  QuotaExceededError,
+} from "@/server/services/quotas";
 
 export type InboundProcessResult = {
   handled: number;
@@ -185,6 +193,28 @@ export async function processWhatsappWebhookPayload(
             .eq("id", conversation.id)
             .eq("organization_id", organizationId);
 
+          try {
+            await assertWithinQuota(
+              supabase,
+              organizationId,
+              "whatsapp_inbound",
+            );
+          } catch (error) {
+            if (error instanceof QuotaExceededError) {
+              await writeAuditLog(supabase, {
+                organizationId,
+                action: "quota.inbound_exceeded",
+                resourceType: "conversation",
+                resourceId: conversation.id,
+                severity: "warn",
+                metadata: { used: error.used, limit: error.limit },
+              });
+              result.skipped += 1;
+              continue;
+            }
+            throw error;
+          }
+
           await supabase.from("usage_events").insert({
             organization_id: organizationId,
             event_type: "whatsapp_inbound",
@@ -213,6 +243,13 @@ export async function processWhatsappWebhookPayload(
             result.errors.push(
               `Token WhatsApp ausente para org ${organizationId}`,
             );
+            await writeAuditLog(supabase, {
+              organizationId,
+              action: "whatsapp.token_missing",
+              resourceType: "whatsapp_channel",
+              resourceId: channel.id,
+              severity: "error",
+            });
             continue;
           }
 
@@ -227,27 +264,81 @@ export async function processWhatsappWebhookPayload(
             continue;
           }
 
-          const history = await loadRecentHistory(
-            supabase,
-            organizationId,
-            conversation.id,
-          );
+          let replyText = OPENAI_FALLBACK_REPLY;
+          let agentLeadId = conversation.lead_id;
+          let transferred = false;
+          let aiGenerated = true;
 
-          const agent = await runImobiaAgent({
-            organizationId,
-            organizationName,
-            contactId: contact.id,
-            conversationId: conversation.id,
-            leadId: conversation.lead_id,
-            systemPrompt:
-              aiSettings?.system_prompt ??
-              "Atenda leads imobiliários com clareza.",
-            model: aiSettings?.model ?? "gpt-4o-mini",
-            temperature: Number(aiSettings?.temperature ?? 0.4),
-            history,
-            userMessage: message.text.body,
-            supabase,
-          });
+          try {
+            await assertWithinQuota(supabase, organizationId, "ai_completion");
+            await assertWithinQuota(
+              supabase,
+              organizationId,
+              "whatsapp_outbound",
+            );
+
+            const history = await loadRecentHistory(
+              supabase,
+              organizationId,
+              conversation.id,
+            );
+
+            const agent = await runImobiaAgent({
+              organizationId,
+              organizationName,
+              contactId: contact.id,
+              conversationId: conversation.id,
+              leadId: conversation.lead_id,
+              systemPrompt:
+                aiSettings?.system_prompt ??
+                "Atenda leads imobiliários com clareza.",
+              model: aiSettings?.model ?? "gpt-4o-mini",
+              temperature: Number(aiSettings?.temperature ?? 0.4),
+              history,
+              userMessage: message.text.body,
+              supabase,
+            });
+
+            replyText = agent.replyText;
+            agentLeadId = agent.leadId ?? conversation.lead_id;
+            transferred = agent.transferred;
+
+            if (agent.failed) {
+              await writeAuditLog(supabase, {
+                organizationId,
+                action: "openai.fallback_reply",
+                resourceType: "conversation",
+                resourceId: conversation.id,
+                severity: "error",
+                metadata: { reason: agent.failureReason },
+              });
+            }
+          } catch (error) {
+            if (error instanceof QuotaExceededError) {
+              replyText =
+                "No momento atingimos o limite de atendimento automático deste mês. Um corretor humano pode continuar — responda 'corretor'.";
+              aiGenerated = false;
+              await writeAuditLog(supabase, {
+                organizationId,
+                action: "quota.ai_or_outbound_exceeded",
+                resourceType: "conversation",
+                resourceId: conversation.id,
+                severity: "warn",
+                metadata: {
+                  kind: error.kind,
+                  used: error.used,
+                  limit: error.limit,
+                },
+              });
+            } else {
+              logStructured("error", "agent_pipeline_failed", {
+                organizationId,
+                conversationId: conversation.id,
+                error: error instanceof Error ? error.message : "unknown",
+              });
+              replyText = OPENAI_FALLBACK_REPLY;
+            }
+          }
 
           // Revalida janela imediatamente antes do envio
           const sendWindow = evaluateCustomerCareWindow(inboundAt);
@@ -258,28 +349,62 @@ export async function processWhatsappWebhookPayload(
             continue;
           }
 
-          const sent = await sendWhatsappTextMessage({
-            phoneNumberId: channel.phone_number_id,
-            accessToken,
-            toWaId: message.from,
-            body: agent.replyText,
-          });
+          let sent;
+          try {
+            sent = await sendWhatsappTextMessage({
+              phoneNumberId: channel.phone_number_id,
+              accessToken,
+              toWaId: message.from,
+              body: replyText,
+            });
+          } catch (error) {
+            // Uma retentativa para erros retryable da Meta
+            if (error instanceof WhatsappSendError && error.retryable) {
+              logStructured("warn", "whatsapp_send_retry", {
+                organizationId,
+                conversationId: conversation.id,
+                status: error.status,
+              });
+              sent = await sendWhatsappTextMessage({
+                phoneNumberId: channel.phone_number_id,
+                accessToken,
+                toWaId: message.from,
+                body: replyText,
+              });
+            } else {
+              await writeAuditLog(supabase, {
+                organizationId,
+                action: "whatsapp.send_failed",
+                resourceType: "conversation",
+                resourceId: conversation.id,
+                severity: "error",
+                metadata: {
+                  error: error instanceof Error ? error.message : "unknown",
+                  status:
+                    error instanceof WhatsappSendError
+                      ? error.status
+                      : undefined,
+                },
+              });
+              throw error;
+            }
+          }
 
           await supabase.from("messages").insert({
             organization_id: organizationId,
             conversation_id: conversation.id,
             direction: "outbound",
-            body: agent.replyText,
+            body: replyText,
             provider_message_id: sent.providerMessageId,
-            ai_generated: true,
+            ai_generated: aiGenerated,
           });
 
           await supabase
             .from("conversations")
             .update({
               last_message_at: new Date().toISOString(),
-              lead_id: agent.leadId ?? conversation.lead_id,
-              status: agent.transferred ? "human" : conversation.status,
+              lead_id: agentLeadId,
+              status: transferred ? "human" : conversation.status,
             })
             .eq("id", conversation.id)
             .eq("organization_id", organizationId);
@@ -291,17 +416,21 @@ export async function processWhatsappWebhookPayload(
             metadata: {
               wamid: sent.providerMessageId,
               conversation_id: conversation.id,
-              ai_generated: true,
+              ai_generated: aiGenerated,
             },
           });
 
           result.handled += 1;
         } catch (error) {
-          result.errors.push(
+          const messageText =
             error instanceof Error
               ? error.message
-              : "Erro ao processar mensagem",
-          );
+              : "Erro ao processar mensagem";
+          result.errors.push(messageText);
+          logStructured("error", "inbound_message_failed", {
+            action: "whatsapp.inbound",
+            error: messageText,
+          });
         }
       }
     }

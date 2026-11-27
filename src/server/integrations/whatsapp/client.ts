@@ -1,5 +1,7 @@
 import "server-only";
 
+import { WhatsappSendError } from "@/server/integrations/whatsapp/errors";
+
 const GRAPH_API_VERSION = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
 
 export type SendTextResult = {
@@ -15,39 +17,57 @@ export async function sendWhatsappTextMessage(params: {
 }): Promise<SendTextResult> {
   const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${params.phoneNumberId}/messages`;
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${params.accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      messaging_product: "whatsapp",
-      recipient_type: "individual",
-      to: params.toWaId,
-      type: "text",
-      text: {
-        preview_url: false,
-        body: params.body.slice(0, 4096),
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.accessToken}`,
+        "Content-Type": "application/json",
       },
-    }),
-  });
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: params.toWaId,
+        type: "text",
+        text: {
+          preview_url: false,
+          body: params.body.slice(0, 4096),
+        },
+      }),
+    });
+  } catch (error) {
+    throw new WhatsappSendError(
+      error instanceof Error
+        ? `WhatsApp network error: ${error.message}`
+        : "WhatsApp network error",
+      undefined,
+      true,
+    );
+  }
 
   const raw = (await response.json()) as {
     messages?: Array<{ id?: string }>;
-    error?: { message?: string };
+    error?: { message?: string; code?: number };
   };
 
   if (!response.ok) {
-    throw new Error(
+    const retryable = response.status === 429 || response.status >= 500;
+    throw new WhatsappSendError(
       raw.error?.message ||
         `WhatsApp Cloud API erro HTTP ${response.status}`,
+      response.status,
+      retryable,
     );
   }
 
   const providerMessageId = raw.messages?.[0]?.id;
   if (!providerMessageId) {
-    throw new Error("WhatsApp Cloud API não retornou message id.");
+    throw new WhatsappSendError(
+      "WhatsApp Cloud API não retornou message id.",
+      response.status,
+      false,
+    );
   }
 
   return { providerMessageId, raw };

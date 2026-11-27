@@ -21,12 +21,15 @@ sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -f "${ROOT}/supabase/mi
 echo "==> Migration RLS"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -f "${ROOT}/supabase/migrations/20260326120100_rls_policies.sql"
 
-echo "==> Grants para roles autenticadas (espelho Supabase)"
+echo "==> Grants iniciais (espelho Supabase) — hardening sobrescreve whatsapp_channels"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" <<'SQL'
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;
 SQL
+
+echo "==> Migration security hardening"
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -f "${ROOT}/supabase/migrations/20260326200000_security_hardening.sql"
 
 echo "==> Seed"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -f "${ROOT}/supabase/seed.sql"
@@ -34,4 +37,7 @@ sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -f "${ROOT}/supabase/se
 echo "==> Validação de relacionamentos"
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -f "${ROOT}/supabase/tests/validate_relationships.sql"
 
-echo "==> SUCESSO: schema, seed e relacionamentos OK"
+echo "==> Validação de hardening de segurança"
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d "${DB_NAME}" -f "${ROOT}/supabase/tests/validate_security_hardening.sql"
+
+echo "==> SUCESSO: schema, seed, relacionamentos e hardening OK"

@@ -9,6 +9,7 @@ import {
   getWhatsappVerifyToken,
   verifyMetaSignature,
 } from "@/server/integrations/whatsapp/signature";
+import { logStructured } from "@/server/observability/logger";
 import { processWhatsappWebhookPayload } from "@/server/services/inbound-whatsapp";
 
 export const runtime = "nodejs";
@@ -41,9 +42,12 @@ export async function GET(request: Request) {
       headers: { "Content-Type": "text/plain" },
     });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Erro na verificação";
-    return new NextResponse(message, { status: 500 });
+    logStructured("error", "whatsapp_verify_failed", {
+      action: "whatsapp.webhook.verify",
+      error: error instanceof Error ? error.message : "unknown",
+    });
+    // Não vaza detalhes de configuração
+    return new NextResponse("Server Error", { status: 500 });
   }
 }
 
@@ -58,6 +62,9 @@ export async function POST(request: Request) {
   try {
     const appSecret = getWhatsappAppSecret();
     if (!verifyMetaSignature(rawBody, signature, appSecret)) {
+      logStructured("warn", "whatsapp_invalid_signature", {
+        action: "whatsapp.webhook.signature",
+      });
       return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
     }
 
@@ -79,18 +86,31 @@ export async function POST(request: Request) {
     const supabase = createAdminClient();
     const result = await processWhatsappWebhookPayload(supabase, parsed.data);
 
-    // Meta exige 200 rápido; erros de negócio ficam no body/logs.
-    return NextResponse.json({ ok: true, ...result }, { status: 200 });
-  } catch (error) {
-    console.error("[whatsapp.webhook]", error);
-    // Ainda respondemos 200 quando possível após assinatura válida para evitar retries infinitos
-    // em falhas transitórias de config — mas erros de assinatura já retornaram 401.
+    logStructured("info", "whatsapp_webhook_processed", {
+      action: "whatsapp.webhook.process",
+      handled: result.handled,
+      duplicates: result.duplicates,
+      skipped: result.skipped,
+      errorCount: result.errors.length,
+    });
+
+    // Meta exige 200; erros de negócio ficam em logs/audit.
     return NextResponse.json(
       {
-        ok: false,
-        error: error instanceof Error ? error.message : "webhook_error",
+        ok: true,
+        handled: result.handled,
+        duplicates: result.duplicates,
+        skipped: result.skipped,
+        // Não ecoa mensagens internas detalhadas para o caller público
+        errors: result.errors.length,
       },
       { status: 200 },
     );
+  } catch (error) {
+    logStructured("error", "whatsapp_webhook_failed", {
+      action: "whatsapp.webhook",
+      error: error instanceof Error ? error.message : "webhook_error",
+    });
+    return NextResponse.json({ ok: false, error: "webhook_error" }, { status: 200 });
   }
 }

@@ -46,3 +46,4 @@ Documentação:
 - [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
 - [docs/DATABASE.md](./docs/DATABASE.md)
 - [docs/INTEGRATIONS.md](./docs/INTEGRATIONS.md)
+- [docs/AUDIT_REPORT.md](./docs/AUDIT_REPORT.md) — auditoria técnica e evidências

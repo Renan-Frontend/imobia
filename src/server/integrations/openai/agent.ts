@@ -7,10 +7,16 @@ import type {
 } from "openai/resources/responses/responses";
 import { createOpenAIClient } from "@/server/integrations/openai/client";
 import {
+  describeOpenAIFailure,
+  isOpenAIFailure,
+  OPENAI_FALLBACK_REPLY,
+} from "@/server/integrations/openai/errors";
+import {
   executeImobiaTool,
   type ToolContext,
 } from "@/server/integrations/openai/tool-handlers";
 import { imobiaFunctionTools } from "@/server/integrations/openai/tools";
+import { logStructured } from "@/server/observability/logger";
 
 const SAFETY_INSTRUCTIONS = `
 Você é o assistente de atendimento imobiliário da organização atual no WhatsApp.
@@ -44,6 +50,8 @@ export type AgentRunResult = {
   leadId: string | null;
   transferred: boolean;
   toolCalls: string[];
+  failed?: boolean;
+  failureReason?: string;
 };
 
 function extractOutputText(response: {
@@ -102,52 +110,67 @@ ${input.systemPrompt}`;
   let transferred = false;
   let leadId = input.leadId;
   let finalText = "";
+  let failed = false;
+  let failureReason: string | undefined;
 
-  for (let round = 0; round < 6; round += 1) {
-    const response = await openai.responses.create({
-      model: input.model || "gpt-4o-mini",
-      temperature: input.temperature,
-      instructions,
-      tools: imobiaFunctionTools,
-      input: responseInput,
-      store: false,
+  try {
+    for (let round = 0; round < 6; round += 1) {
+      const response = await openai.responses.create({
+        model: input.model || "gpt-4o-mini",
+        temperature: input.temperature,
+        instructions,
+        tools: imobiaFunctionTools,
+        input: responseInput,
+        store: false,
+      });
+
+      const calls = getFunctionCalls(response);
+      if (calls.length === 0) {
+        finalText = extractOutputText(response);
+        break;
+      }
+
+      const outputs: ResponseInput = [];
+      for (const call of calls) {
+        toolCalls.push(call.name);
+        let args: unknown = {};
+        try {
+          args = JSON.parse(call.arguments || "{}");
+        } catch {
+          args = {};
+        }
+
+        const executed = await executeImobiaTool(call.name, args, {
+          ...toolCtx,
+          leadId,
+        });
+
+        if (executed.leadId) {
+          leadId = executed.leadId;
+          toolCtx.leadId = executed.leadId;
+        }
+        if (executed.transferred) transferred = true;
+
+        outputs.push({
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: JSON.stringify(executed.result),
+        });
+      }
+
+      responseInput = [...responseInput, ...calls, ...outputs];
+    }
+  } catch (error) {
+    failed = true;
+    failureReason = describeOpenAIFailure(error);
+    logStructured("error", "openai_agent_failed", {
+      organizationId: input.organizationId,
+      conversationId: input.conversationId,
+      action: "openai.responses.create",
+      openaiFailure: isOpenAIFailure(error),
+      error: failureReason,
     });
-
-    const calls = getFunctionCalls(response);
-    if (calls.length === 0) {
-      finalText = extractOutputText(response);
-      break;
-    }
-
-    const outputs: ResponseInput = [];
-    for (const call of calls) {
-      toolCalls.push(call.name);
-      let args: unknown = {};
-      try {
-        args = JSON.parse(call.arguments || "{}");
-      } catch {
-        args = {};
-      }
-
-      const executed = await executeImobiaTool(call.name, args, {
-        ...toolCtx,
-        leadId,
-      });
-
-      if (executed.leadId) {
-        leadId = executed.leadId;
-        toolCtx.leadId = executed.leadId;
-      }
-      if (executed.transferred) transferred = true;
-
-      outputs.push({
-        type: "function_call_output",
-        call_id: call.call_id,
-        output: JSON.stringify(executed.result),
-      });
-    }
-
-    responseInput = [...responseInput, ...calls, ...outputs];
+    finalText = OPENAI_FALLBACK_REPLY;
   }
 
   if (!finalText) {
@@ -156,21 +179,25 @@ ${input.systemPrompt}`;
       : "Tive um problema para montar a resposta agora. Pode repetir sua dúvida em uma frase?";
   }
 
-  await input.supabase.from("usage_events").insert({
-    organization_id: input.organizationId,
-    event_type: "ai_completion",
-    quantity: 1,
-    metadata: {
-      conversation_id: input.conversationId,
-      tools: toolCalls,
-      transferred,
-    },
-  });
+  if (!failed) {
+    await input.supabase.from("usage_events").insert({
+      organization_id: input.organizationId,
+      event_type: "ai_completion",
+      quantity: 1,
+      metadata: {
+        conversation_id: input.conversationId,
+        tools: toolCalls,
+        transferred,
+      },
+    });
+  }
 
   return {
     replyText: finalText,
     leadId,
     transferred,
     toolCalls,
+    failed,
+    failureReason,
   };
 }

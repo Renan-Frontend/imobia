@@ -13,6 +13,7 @@ import {
   requireOrgContext,
 } from "@/server/auth";
 import type { ActionState } from "@/server/actions/properties";
+import { assertWhatsappChannelOwnership } from "@/server/services/whatsapp-channel-guard";
 
 export async function updateOrganizationSettings(
   _prev: ActionState,
@@ -83,6 +84,24 @@ export async function upsertWhatsappChannel(
     }
 
     const supabase = await createClient();
+
+    // Evita upsert cego em phone_number_id (poderia colidir/sobrescrever outro tenant).
+    const { data: existingByPhone, error: lookupError } = await supabase
+      .from("whatsapp_channels")
+      .select("id, organization_id")
+      .eq("phone_number_id", parsed.data.phone_number_id)
+      .maybeSingle();
+
+    if (lookupError) return { ok: false, message: lookupError.message };
+
+    const ownership = assertWhatsappChannelOwnership({
+      requesterOrganizationId: organizationId,
+      existingOrganizationId: existingByPhone?.organization_id,
+    });
+    if (!ownership.ok) {
+      return { ok: false, message: ownership.message };
+    }
+
     const payload: Record<string, unknown> = {
       organization_id: organizationId,
       phone_number_id: parsed.data.phone_number_id,
@@ -91,15 +110,19 @@ export async function upsertWhatsappChannel(
       is_active: parsed.data.is_active,
     };
 
-    // Token só no servidor; armazenamos como marcador encrypted simples no MVP.
+    // Token só no servidor; write-only via RLS column privileges.
     // Nunca retornar o token ao client nas queries.
     if (parsed.data.access_token?.trim()) {
       payload.access_token_encrypted = `enc:${parsed.data.access_token.trim()}`;
     }
 
-    const { error } = await supabase.from("whatsapp_channels").upsert(payload, {
-      onConflict: "phone_number_id",
-    });
+    const { error } = existingByPhone
+      ? await supabase
+          .from("whatsapp_channels")
+          .update(payload)
+          .eq("id", existingByPhone.id)
+          .eq("organization_id", organizationId)
+      : await supabase.from("whatsapp_channels").insert(payload);
 
     if (error) return { ok: false, message: error.message };
 
