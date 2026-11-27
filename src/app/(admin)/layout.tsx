@@ -1,9 +1,9 @@
+import { AdminTopbar } from "@/components/layout/admin-topbar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { ErrorState } from "@/components/shared/error-state";
-import { Button } from "@/components/ui/button";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createClient } from "@/lib/supabase/server";
 import { AppError, requireOrgContext } from "@/server/auth";
-import { signOut } from "@/server/actions/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,23 +24,29 @@ export default async function AdminLayout({
   }
 
   try {
-    const { organization, user, role } = await requireOrgContext();
+    const { organization, user, role, organizationId } =
+      await requireOrgContext();
+
+    const supabase = await createClient();
+    const { count: humanConversations } = await supabase
+      .from("conversations")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", organizationId)
+      .eq("status", "human");
 
     return (
       <div className="flex min-h-screen flex-col lg:flex-row">
-        <AppSidebar organizationName={organization.name} />
+        <AppSidebar
+          organizationName={organization.name}
+          userEmail={user.email}
+          role={role}
+        />
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="hidden items-center justify-end gap-3 border-b border-border/70 bg-background/70 px-6 py-3 backdrop-blur lg:flex">
-            <div className="text-right text-sm">
-              <p className="font-medium text-foreground">{user.email}</p>
-              <p className="text-xs capitalize text-muted-foreground">{role}</p>
-            </div>
-            <form action={signOut}>
-              <Button type="submit" variant="outline" size="sm">
-                Sair
-              </Button>
-            </form>
-          </header>
+          <AdminTopbar
+            email={user.email}
+            role={role}
+            humanConversations={humanConversations ?? 0}
+          />
           <main className="flex-1 px-4 py-6 md:px-8">{children}</main>
         </div>
       </div>

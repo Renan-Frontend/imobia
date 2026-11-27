@@ -3,31 +3,36 @@
 @tailwind utilities;
 
 :root {
-  --background: 40 33% 98%;
-  --foreground: 215 28% 14%;
+  /* Mint / forest — referência Lily Real Estate adaptada ao ImobIA */
+  --background: 150 25% 97%;
+  --foreground: 160 30% 12%;
   --card: 0 0% 100%;
-  --card-foreground: 215 28% 14%;
+  --card-foreground: 160 30% 12%;
   --popover: 0 0% 100%;
-  --popover-foreground: 215 28% 14%;
-  --primary: 173 58% 28%;
+  --popover-foreground: 160 30% 12%;
+  --primary: 158 45% 28%;
   --primary-foreground: 0 0% 98%;
-  --secondary: 210 20% 94%;
-  --secondary-foreground: 215 28% 18%;
-  --muted: 210 20% 95%;
-  --muted-foreground: 215 12% 42%;
-  --accent: 210 20% 94%;
-  --accent-foreground: 215 28% 14%;
+  --secondary: 150 20% 93%;
+  --secondary-foreground: 160 25% 18%;
+  --muted: 150 16% 94%;
+  --muted-foreground: 160 10% 40%;
+  --accent: 150 30% 92%;
+  --accent-foreground: 160 30% 14%;
   --destructive: 0 72% 48%;
   --destructive-foreground: 0 0% 98%;
-  --border: 214 18% 88%;
-  --input: 214 18% 88%;
-  --ring: 173 58% 28%;
-  --sidebar: 215 32% 14%;
-  --sidebar-foreground: 210 20% 92%;
-  --sidebar-border: 215 24% 20%;
-  --sidebar-accent: 173 40% 22%;
-  --sidebar-accent-foreground: 0 0% 98%;
-  --radius: 0.75rem;
+  --border: 150 14% 88%;
+  --input: 150 14% 88%;
+  --ring: 158 45% 28%;
+  --sidebar: 162 42% 16%;
+  --sidebar-foreground: 150 20% 92%;
+  --sidebar-border: 162 30% 22%;
+  --sidebar-accent: 158 35% 24%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --radius: 1rem;
+  --chart-new: 262 60% 62%;
+  --chart-qualifying: 28 90% 55%;
+  --chart-qualified: 158 45% 38%;
+  --chart-appointment: 205 80% 52%;
 }
 
 @layer base {
@@ -38,8 +43,15 @@
   body {
     @apply bg-background text-foreground antialiased;
     background-image:
-      radial-gradient(ellipse 80% 50% at 0% -10%, hsl(173 40% 88% / 0.55), transparent),
-      radial-gradient(ellipse 60% 40% at 100% 0%, hsl(210 40% 90% / 0.5), transparent);
+      radial-gradient(ellipse 90% 55% at 0% -15%, hsl(150 40% 90% / 0.7), transparent),
+      radial-gradient(ellipse 70% 45% at 100% 0%, hsl(158 35% 92% / 0.65), transparent);
     min-height: 100vh;
+  }
+}
+
+@layer utilities {
+  .dashboard-grid {
+    display: grid;
+    gap: 1rem;
   }
 }
