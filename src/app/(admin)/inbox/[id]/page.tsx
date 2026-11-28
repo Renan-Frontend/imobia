@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AutoRefresh } from "@/components/inbox/auto-refresh";
+import { MessageComposer } from "@/components/inbox/message-composer";
 import { MessageThread } from "@/components/inbox/message-thread";
 import { PageHeader } from "@/components/shared/page-header";
 import { ErrorState } from "@/components/shared/error-state";
@@ -55,8 +56,9 @@ export default async function InboxThreadPage({
         />
 
         <Card>
-          <CardContent className="p-4 sm:p-6">
+          <CardContent className="space-y-4 p-4 sm:p-6">
             <MessageThread messages={thread.messages} />
+            <MessageComposer conversationId={thread.conversation.id} />
           </CardContent>
         </Card>
       </div>
