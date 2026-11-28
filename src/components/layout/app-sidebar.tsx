@@ -170,12 +170,12 @@ export function AppSidebar({
               size="icon"
               className="relative h-10 w-10"
             >
-              <a href="/inbox?status=human" aria-label="Conversas humanas">
+              <Link href="/inbox?status=human" aria-label="Conversas humanas">
                 <Bell className="h-5 w-5" />
                 {humanConversations > 0 ? (
                   <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />
                 ) : null}
-              </a>
+              </Link>
             </Button>
           )}
         </div>

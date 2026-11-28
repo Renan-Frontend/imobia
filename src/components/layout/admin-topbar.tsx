@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Bell, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,9 +46,9 @@ export function AdminTopbar({
               size="icon"
               className="h-10 w-10 rounded-full sm:h-11 sm:w-11"
             >
-              <a href="/inbox?status=human" aria-label="Conversas humanas">
+              <Link href="/inbox?status=human" aria-label="Conversas humanas">
                 <Bell className="h-4 w-4" />
-              </a>
+              </Link>
             </Button>
             {humanConversations > 0 ? (
               <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
