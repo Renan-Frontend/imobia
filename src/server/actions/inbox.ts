@@ -47,9 +47,13 @@ export async function sendInboxMessage(
     if (convError) return { ok: false, message: convError.message };
     if (!conversation) return { ok: false, message: "Conversa não encontrada." };
 
-    const contact = conversation.contacts as
+    const contactRelation = conversation.contacts as
       | { id: string; wa_id: string | null; phone: string | null }
+      | { id: string; wa_id: string | null; phone: string | null }[]
       | null;
+    const contact = Array.isArray(contactRelation)
+      ? contactRelation[0]
+      : contactRelation;
     const toWaId = contact?.wa_id?.replace(/\D/g, "") || null;
     if (!toWaId) {
       return { ok: false, message: "Contato sem WhatsApp (wa_id)." };
