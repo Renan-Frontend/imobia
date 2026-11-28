@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   whatsappVerifyQuerySchema,
@@ -14,6 +14,8 @@ import { processWhatsappWebhookPayload } from "@/server/services/inbound-whatsap
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** Tempo extra para IA/envio após o 200 imediato à Meta. */
+export const maxDuration = 60;
 
 /**
  * Verificação do webhook (Meta).
@@ -46,13 +48,13 @@ export async function GET(request: Request) {
       action: "whatsapp.webhook.verify",
       error: error instanceof Error ? error.message : "unknown",
     });
-    // Não vaza detalhes de configuração
     return new NextResponse("Server Error", { status: 500 });
   }
 }
 
 /**
  * Recebimento de eventos WhatsApp Cloud API.
+ * Responde 200 na hora (Meta timeout) e processa com after().
  * POST /api/webhooks/whatsapp
  */
 export async function POST(request: Request) {
@@ -95,34 +97,35 @@ export async function POST(request: Request) {
       );
     }
 
-    const supabase = createAdminClient();
-    const result = await processWhatsappWebhookPayload(supabase, parsed.data);
+    const payload = parsed.data;
 
-    logStructured("info", "whatsapp_webhook_processed", {
-      action: "whatsapp.webhook.process",
-      handled: result.handled,
-      duplicates: result.duplicates,
-      skipped: result.skipped,
-      errorCount: result.errors.length,
+    after(async () => {
+      try {
+        const supabase = createAdminClient();
+        const result = await processWhatsappWebhookPayload(supabase, payload);
+        logStructured("info", "whatsapp_webhook_processed", {
+          action: "whatsapp.webhook.process",
+          handled: result.handled,
+          duplicates: result.duplicates,
+          skipped: result.skipped,
+          errorCount: result.errors.length,
+        });
+      } catch (error) {
+        logStructured("error", "whatsapp_webhook_failed", {
+          action: "whatsapp.webhook",
+          error: error instanceof Error ? error.message : "webhook_error",
+        });
+      }
     });
 
-    // Meta exige 200; erros de negócio ficam em logs/audit.
-    return NextResponse.json(
-      {
-        ok: true,
-        handled: result.handled,
-        duplicates: result.duplicates,
-        skipped: result.skipped,
-        // Não ecoa mensagens internas detalhadas para o caller público
-        errors: result.errors.length,
-      },
-      { status: 200 },
-    );
+    // Meta exige 200 rápido; processamento segue em after().
+    return NextResponse.json({ ok: true, queued: true }, { status: 200 });
   } catch (error) {
     logStructured("error", "whatsapp_webhook_failed", {
       action: "whatsapp.webhook",
       error: error instanceof Error ? error.message : "webhook_error",
     });
+    // Ainda 200 para a Meta não desativar o webhook em erro transitório.
     return NextResponse.json({ ok: false, error: "webhook_error" }, { status: 200 });
   }
 }
