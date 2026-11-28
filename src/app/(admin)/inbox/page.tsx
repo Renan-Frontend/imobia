@@ -85,7 +85,7 @@ export default async function InboxPage({
               {conversations.map((c) => (
                 <Link
                   key={c.id}
-                  href={`/inbox?status=${status}#${c.id}`}
+                  href={`/inbox/${c.id}`}
                   className="rounded-xl border border-border/70 bg-card p-4 shadow-sm transition-colors hover:bg-muted/40"
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -127,7 +127,7 @@ export default async function InboxPage({
                         <tr key={c.id} className="border-b last:border-0">
                           <td className="px-4 py-3">
                             <Link
-                              href={`/inbox?status=${status}#${c.id}`}
+                              href={`/inbox/${c.id}`}
                               className="font-medium text-foreground hover:underline"
                             >
                               {c.contacts?.name ||
