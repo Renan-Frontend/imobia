@@ -33,7 +33,7 @@ export default async function InboxThreadPage({
 
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <AutoRefresh intervalMs={4000} />
+        <AutoRefresh intervalMs={2500} />
         <PageHeader
           title={title}
           description={

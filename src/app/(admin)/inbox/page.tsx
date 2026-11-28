@@ -32,7 +32,7 @@ export default async function InboxPage({
 
     return (
       <div>
-        <AutoRefresh intervalMs={8000} enabled={live} />
+        <AutoRefresh intervalMs={4000} enabled={live} />
         <PageHeader
           title="Inbox"
           description={

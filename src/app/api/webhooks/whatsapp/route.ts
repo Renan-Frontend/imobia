@@ -10,7 +10,10 @@ import {
   verifyMetaSignature,
 } from "@/server/integrations/whatsapp/signature";
 import { logStructured } from "@/server/observability/logger";
-import { processWhatsappWebhookPayload } from "@/server/services/inbound-whatsapp";
+import {
+  persistInboundWhatsappPayload,
+  runPendingInboundReplies,
+} from "@/server/services/inbound-whatsapp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -99,27 +102,54 @@ export async function POST(request: Request) {
 
     const payload = parsed.data;
 
-    after(async () => {
-      try {
-        const supabase = createAdminClient();
-        const result = await processWhatsappWebhookPayload(supabase, payload);
-        logStructured("info", "whatsapp_webhook_processed", {
-          action: "whatsapp.webhook.process",
-          handled: result.handled,
-          duplicates: result.duplicates,
-          skipped: result.skipped,
-          errorCount: result.errors.length,
-        });
-      } catch (error) {
-        logStructured("error", "whatsapp_webhook_failed", {
-          action: "whatsapp.webhook",
-          error: error instanceof Error ? error.message : "webhook_error",
-        });
-      }
+    // 1) Persiste inbound na hora → Inbox atualiza em segundos
+    const supabase = createAdminClient();
+    const { result, pendingReplies } = await persistInboundWhatsappPayload(
+      supabase,
+      payload,
+    );
+
+    logStructured("info", "whatsapp_webhook_persisted", {
+      action: "whatsapp.webhook.persist",
+      handled: result.handled,
+      duplicates: result.duplicates,
+      skipped: result.skipped,
+      pendingReplies: pendingReplies.length,
+      errorCount: result.errors.length,
     });
 
-    // Meta exige 200 rápido; processamento segue em after().
-    return NextResponse.json({ ok: true, queued: true }, { status: 200 });
+    // 2) IA + envio WhatsApp em background (não atrasa o 200 da Meta)
+    if (pendingReplies.length > 0) {
+      after(async () => {
+        try {
+          const replyResult = await runPendingInboundReplies(
+            createAdminClient(),
+            pendingReplies,
+          );
+          logStructured("info", "whatsapp_webhook_replied", {
+            action: "whatsapp.webhook.reply",
+            handled: replyResult.handled,
+            skipped: replyResult.skipped,
+            errorCount: replyResult.errors.length,
+          });
+        } catch (error) {
+          logStructured("error", "whatsapp_webhook_reply_failed", {
+            action: "whatsapp.webhook.reply",
+            error: error instanceof Error ? error.message : "webhook_error",
+          });
+        }
+      });
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        persisted: result.handled,
+        duplicates: result.duplicates,
+        queuedReplies: pendingReplies.length,
+      },
+      { status: 200 },
+    );
   } catch (error) {
     logStructured("error", "whatsapp_webhook_failed", {
       action: "whatsapp.webhook",

@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
  * Pausa quando a aba está oculta.
  */
 export function AutoRefresh({
-  intervalMs = 5000,
+  intervalMs = 2500,
   enabled = true,
 }: {
   intervalMs?: number;
