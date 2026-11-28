@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AutoRefresh } from "@/components/inbox/auto-refresh";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -27,14 +28,17 @@ export default async function InboxPage({
         ? []
         : await listConversations(access.organizationId, status);
 
+    const live = !access.showExamples && !access.isDemoAdmin;
+
     return (
       <div>
+        <AutoRefresh intervalMs={8000} enabled={live} />
         <PageHeader
           title="Inbox"
           description={
             access.showExamples
               ? "Exemplos de conversas para você ver o atendimento."
-              : "Suas conversas reais do WhatsApp aparecem aqui."
+              : "Suas conversas reais do WhatsApp aparecem aqui · atualiza sozinho."
           }
           actions={
             <div className="flex flex-wrap gap-2 text-sm">
