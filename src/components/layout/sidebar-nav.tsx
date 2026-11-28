@@ -2,39 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Building2,
-  CalendarDays,
-  Inbox,
-  LayoutDashboard,
-  MessageSquareText,
-  Settings,
-  Users,
-  Bot,
-  Smartphone,
-} from "lucide-react";
+import { primaryNav, secondaryNav } from "@/components/layout/nav-items";
 import { cn } from "@/lib/utils";
-
-const primary = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/leads", label: "Leads", icon: MessageSquareText },
-  { href: "/properties", label: "Imóveis", icon: Building2 },
-  { href: "/inbox", label: "Conversas", icon: Inbox },
-  { href: "/appointments", label: "Agenda", icon: CalendarDays },
-];
-
-const secondary = [
-  { href: "/team", label: "Equipe", icon: Users },
-  { href: "/settings", label: "Configurações", icon: Settings },
-  { href: "/settings/whatsapp", label: "WhatsApp", icon: Smartphone },
-  { href: "/settings/assistant", label: "Assistente IA", icon: Bot },
-];
 
 function NavGroup({
   items,
   onNavigate,
 }: {
-  items: typeof primary;
+  items: typeof primaryNav | typeof secondaryNav;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -48,6 +23,7 @@ function NavGroup({
             item.href !== "/dashboard" &&
             pathname.startsWith(`${item.href}/`));
         const Icon = item.icon;
+
         return (
           <Link
             key={item.href}
@@ -70,7 +46,7 @@ function NavGroup({
             >
               <Icon className="h-4 w-4" />
             </span>
-            {item.label}
+            <span className="flex-1">{item.label}</span>
           </Link>
         );
       })}
@@ -81,12 +57,12 @@ function NavGroup({
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-      <NavGroup items={primary} onNavigate={onNavigate} />
+      <NavGroup items={primaryNav} onNavigate={onNavigate} />
       <div>
         <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/40">
           Sistema
         </p>
-        <NavGroup items={secondary} onNavigate={onNavigate} />
+        <NavGroup items={secondaryNav} onNavigate={onNavigate} />
       </div>
     </nav>
   );

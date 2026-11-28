@@ -3,26 +3,46 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { isNextControlFlowError } from "@/lib/next-errors";
 import { formatDateTime } from "@/lib/utils";
-import { AppError, requireOrgContext } from "@/server/auth";
+import { AppError } from "@/server/auth";
+import { getPanelAccess } from "@/server/auth-gate";
+import { getDemoTeam } from "@/server/demo-data";
 import { listTeam } from "@/server/queries";
 
 export default async function TeamPage() {
   try {
-    const { organizationId, organization } = await requireOrgContext();
-    const members = await listTeam(organizationId);
+    const access = await getPanelAccess();
+    const members = access.showExamples
+      ? getDemoTeam()
+      : access.isDemoAdmin
+        ? [
+            {
+              id: "self",
+              organization_id: access.organizationId,
+              user_id: "você",
+              role: access.role,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+          ]
+        : await listTeam(access.organizationId);
 
     return (
       <div>
         <PageHeader
           title="Equipe"
-          description={`Membros de ${organization.name}. Convites por e-mail entram em uma fase seguinte; aqui listamos memberships reais do Supabase.`}
+          description={
+            access.showExamples
+              ? `Exemplos de membros em ${access.organization.name}.`
+              : `Sua equipe em ${access.organization.name}. Convide pessoas quando o fluxo de convite estiver ativo.`
+          }
         />
 
         {members.length === 0 ? (
           <EmptyState
             title="Nenhum membro"
-            description="Associe usuários em organization_members para esta organização."
+            description="Você será o primeiro. Depois poderá convidar corretores e admins."
           />
         ) : (
           <Card>
@@ -41,6 +61,11 @@ export default async function TeamPage() {
                       <tr key={member.id} className="border-b last:border-0">
                         <td className="px-4 py-3 font-mono text-xs">
                           {member.user_id}
+                          {access.showExamples ? (
+                            <span className="ml-2 font-sans text-muted-foreground">
+                              · exemplo
+                            </span>
+                          ) : null}
                         </td>
                         <td className="px-4 py-3">
                           <Badge variant="secondary" className="capitalize">
@@ -61,6 +86,7 @@ export default async function TeamPage() {
       </div>
     );
   } catch (error) {
+    if (isNextControlFlowError(error)) throw error;
     return (
       <ErrorState
         message={

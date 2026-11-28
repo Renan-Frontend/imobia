@@ -1,21 +1,35 @@
 import Link from "next/link";
+import { UsePaywallButton } from "@/components/auth/use-paywall-button";
 import { PageHeader } from "@/components/shared/page-header";
 import { ErrorState } from "@/components/shared/error-state";
 import { OrganizationForm } from "@/components/settings/organization-form";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { AppError, requireOrgContext } from "@/server/auth";
+import { isNextControlFlowError } from "@/lib/next-errors";
+import { AppError } from "@/server/auth";
+import { getPanelAccess } from "@/server/auth-gate";
 
 export default async function SettingsPage() {
   try {
-    const { organization, role } = await requireOrgContext();
+    const access = await getPanelAccess();
+    const { organization, role, canUse, isDemoAdmin, showExamples } = access;
     const canManage = role === "owner" || role === "admin";
 
     return (
       <div className="mx-auto max-w-3xl space-y-6">
         <PageHeader
           title="Configurações"
-          description="Dados da imobiliária e atalhos para canais e assistente."
+          description={
+            showExamples
+              ? "Exemplo de configuração — entre para preparar a sua imobiliária."
+              : "Espaço pronto: organize dados, WhatsApp e assistente da sua conta."
+          }
         />
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -49,22 +63,41 @@ export default async function SettingsPage() {
           <CardHeader>
             <CardTitle>Organização</CardTitle>
             <CardDescription>
-              Alterações aplicadas apenas ao tenant autenticado.
+              {canUse && !isDemoAdmin
+                ? "Alterações aplicadas apenas ao tenant autenticado."
+                : "Visualização liberada. Editar pede conta."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {canManage ? (
+            {canManage && canUse && !isDemoAdmin ? (
               <OrganizationForm organization={organization} />
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Visualização: {organization.name}. Apenas owner/admin editam.
-              </p>
+              <div className="space-y-3 text-sm">
+                <p>
+                  <span className="text-muted-foreground">Nome: </span>
+                  {organization.name}
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Slug: </span>
+                  {organization.slug}
+                </p>
+                <p>
+                  <span className="text-muted-foreground">Timezone: </span>
+                  {organization.timezone}
+                </p>
+                {!canUse ? (
+                  <UsePaywallButton canUse={false} nextPath="/settings">
+                    Editar organização
+                  </UsePaywallButton>
+                ) : null}
+              </div>
             )}
           </CardContent>
         </Card>
       </div>
     );
   } catch (error) {
+    if (isNextControlFlowError(error)) throw error;
     return (
       <ErrorState
         message={

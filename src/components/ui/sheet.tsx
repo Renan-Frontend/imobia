@@ -15,15 +15,19 @@ function SheetContent({
   side = "left",
   ...props
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-  side?: "left" | "right";
+  side?: "left" | "right" | "bottom";
 }) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed z-50 h-full w-[280px] bg-sidebar text-sidebar-foreground shadow-xl outline-none",
-          side === "left" ? "left-0 top-0" : "right-0 top-0",
+          "fixed z-50 bg-sidebar text-sidebar-foreground shadow-xl outline-none",
+          side === "bottom"
+            ? "inset-x-0 bottom-0 h-auto max-h-[85vh] w-full"
+            : "top-0 h-full w-[min(300px,88vw)]",
+          side === "left" && "left-0",
+          side === "right" && "right-0",
           className,
         )}
         {...props}

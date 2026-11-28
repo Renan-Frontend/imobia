@@ -61,7 +61,7 @@ export function KpiCards({
   ];
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
@@ -69,15 +69,17 @@ export function KpiCards({
             key={card.label}
             className="overflow-hidden border-border/70 shadow-sm transition-shadow hover:shadow-md"
           >
-            <CardContent className="flex items-start justify-between p-5">
-              <div>
-                <p className="text-sm text-muted-foreground">{card.label}</p>
-                <p className="mt-2 font-display text-3xl tracking-tight tabular-nums">
+            <CardContent className="flex items-start justify-between gap-2 p-3.5 sm:p-5">
+              <div className="min-w-0">
+                <p className="truncate text-xs text-muted-foreground sm:text-sm">
+                  {card.label}
+                </p>
+                <p className="mt-1.5 font-display text-[1.65rem] tracking-tight tabular-nums sm:mt-2 sm:text-3xl">
                   {card.value}
                 </p>
                 <p
                   className={cn(
-                    "mt-2 text-xs font-medium",
+                    "mt-1.5 text-[11px] font-medium leading-snug sm:mt-2 sm:text-xs",
                     card.delta.tone === "up" && "text-emerald-600",
                     card.delta.tone === "down" && "text-rose-600",
                     card.delta.tone === "neutral" && "text-muted-foreground",
@@ -85,15 +87,15 @@ export function KpiCards({
                 >
                   {card.delta.label}
                   {card.delta.tone !== "neutral" ? (
-                    <span className="font-normal text-muted-foreground">
+                    <span className="hidden font-normal text-muted-foreground sm:inline">
                       {" "}
                       vs. semana anterior
                     </span>
                   ) : null}
                 </p>
               </div>
-              <div className="rounded-xl bg-primary/10 p-2.5 text-primary">
-                <Icon className="h-4 w-4" />
+              <div className="rounded-lg bg-primary/10 p-2 text-primary sm:rounded-xl sm:p-2.5">
+                <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </div>
             </CardContent>
           </Card>

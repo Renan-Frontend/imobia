@@ -4,8 +4,11 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { ConversationStatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { isNextControlFlowError } from "@/lib/next-errors";
 import { formatDateTime } from "@/lib/utils";
-import { AppError, requireOrgContext } from "@/server/auth";
+import { AppError } from "@/server/auth";
+import { getPanelAccess } from "@/server/auth-gate";
+import { getDemoConversations } from "@/server/demo-data";
 import { listConversations } from "@/server/queries";
 
 export default async function InboxPage({
@@ -17,14 +20,22 @@ export default async function InboxPage({
   const status = params.status ?? "all";
 
   try {
-    const { organizationId } = await requireOrgContext();
-    const conversations = await listConversations(organizationId, status);
+    const access = await getPanelAccess();
+    const conversations = access.showExamples
+      ? getDemoConversations(status)
+      : access.isDemoAdmin
+        ? []
+        : await listConversations(access.organizationId, status);
 
     return (
       <div>
         <PageHeader
           title="Inbox"
-          description="Conversas WhatsApp da sua imobiliária. Filtre por status do atendimento."
+          description={
+            access.showExamples
+              ? "Exemplos de conversas para você ver o atendimento."
+              : "Suas conversas reais do WhatsApp aparecem aqui."
+          }
           actions={
             <div className="flex flex-wrap gap-2 text-sm">
               {[
@@ -51,49 +62,106 @@ export default async function InboxPage({
 
         {conversations.length === 0 ? (
           <EmptyState
-            title="Nenhuma conversa"
-            description="Quando o webhook do WhatsApp receber mensagens desta organização, elas aparecerão aqui."
+            title="Nenhuma conversa ainda"
+            description={
+              access.showExamples
+                ? "Exemplos aparecem para visitantes."
+                : "Assim que o canal WhatsApp receber mensagens, a fila fica pronta aqui para você e a IA."
+            }
+            action={
+              access.canUse ? (
+                <Link
+                  href="/settings/whatsapp"
+                  className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  Conectar WhatsApp
+                </Link>
+              ) : null
+            }
           />
         ) : (
-          <Card>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-sm">
-                  <thead className="border-b bg-muted/40 text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Contato</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                      <th className="px-4 py-3 font-medium">Última mensagem</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {conversations.map((c) => (
-                      <tr key={c.id} className="border-b last:border-0">
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/inbox?status=${status}#${c.id}`}
-                            className="font-medium text-foreground hover:underline"
-                          >
-                            {c.contacts?.name || c.contacts?.phone || c.contacts?.wa_id || "Contato"}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3">
-                          <ConversationStatusBadge status={c.status} />
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">
-                          {formatDateTime(c.last_message_at)}
-                        </td>
+          <>
+            <div className="grid gap-3 md:hidden">
+              {conversations.map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/inbox?status=${status}#${c.id}`}
+                  className="rounded-xl border border-border/70 bg-card p-4 shadow-sm transition-colors hover:bg-muted/40"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 font-medium">
+                      {c.contacts?.name ||
+                        c.contacts?.phone ||
+                        ("wa_id" in (c.contacts ?? {})
+                          ? (c.contacts as { wa_id?: string }).wa_id
+                          : null) ||
+                        "Contato"}
+                      {access.showExamples ? (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                          exemplo
+                        </span>
+                      ) : null}
+                    </p>
+                    <ConversationStatusBadge status={c.status} />
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {formatDateTime(c.last_message_at)}
+                  </p>
+                </Link>
+              ))}
+            </div>
+
+            <Card className="hidden md:block">
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <thead className="border-b bg-muted/40 text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">Contato</th>
+                        <th className="px-4 py-3 font-medium">Status</th>
+                        <th className="px-4 py-3 font-medium">Última mensagem</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
+                    </thead>
+                    <tbody>
+                      {conversations.map((c) => (
+                        <tr key={c.id} className="border-b last:border-0">
+                          <td className="px-4 py-3">
+                            <Link
+                              href={`/inbox?status=${status}#${c.id}`}
+                              className="font-medium text-foreground hover:underline"
+                            >
+                              {c.contacts?.name ||
+                                c.contacts?.phone ||
+                                ("wa_id" in (c.contacts ?? {})
+                                  ? (c.contacts as { wa_id?: string }).wa_id
+                                  : null) ||
+                                "Contato"}
+                              {access.showExamples ? (
+                                <span className="ml-2 text-xs text-muted-foreground">
+                                  exemplo
+                                </span>
+                              ) : null}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-3">
+                            <ConversationStatusBadge status={c.status} />
+                          </td>
+                          <td className="px-4 py-3 text-muted-foreground">
+                            {formatDateTime(c.last_message_at)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </>
         )}
       </div>
     );
   } catch (error) {
+    if (isNextControlFlowError(error)) throw error;
     return (
       <ErrorState
         message={
