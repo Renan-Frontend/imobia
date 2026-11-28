@@ -60,20 +60,23 @@ export async function POST(request: Request) {
   const signature = request.headers.get("x-hub-signature-256");
 
   try {
-    // Bypass temporário de diagnóstico (sandbox). Remover após validar inbox.
+    // Bypass temporário de diagnóstico (sandbox). Remover após validar App Secret.
     const skipSignature = process.env.WHATSAPP_SKIP_SIGNATURE === "1";
-    if (!skipSignature) {
-      const appSecret = getWhatsappAppSecret();
-      if (!verifyMetaSignature(rawBody, signature, appSecret)) {
-        logStructured("warn", "whatsapp_invalid_signature", {
-          action: "whatsapp.webhook.signature",
-          appSecretLength: appSecret.length,
-        });
-        return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
-      }
-    } else {
+    const appSecret = getWhatsappAppSecret();
+    const signatureOk = verifyMetaSignature(rawBody, signature, appSecret);
+    if (!signatureOk && !skipSignature) {
+      logStructured("warn", "whatsapp_invalid_signature", {
+        action: "whatsapp.webhook.signature",
+        appSecretLength: appSecret.length,
+        hasSignatureHeader: Boolean(signature),
+      });
+      return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
+    }
+    if (skipSignature) {
       logStructured("warn", "whatsapp_signature_skipped", {
         action: "whatsapp.webhook.signature",
+        signatureOk,
+        hasSignatureHeader: Boolean(signature),
       });
     }
 
