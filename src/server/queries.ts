@@ -1,3 +1,4 @@
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { AppError } from "@/server/auth";
 import type {
@@ -444,7 +445,9 @@ export async function listTeam(organizationId: string) {
 }
 
 export async function getWhatsappChannels(organizationId: string) {
-  const supabase = await createClient();
+  // Mesmo padrão do webhook: service_role + filtro explícito por org
+  // (grants por coluna em authenticated falham no PostgREST).
+  const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("whatsapp_channels")
     .select(

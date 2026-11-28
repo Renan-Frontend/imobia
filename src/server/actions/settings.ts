@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   aiSettingsSchema,
@@ -83,7 +84,9 @@ export async function upsertWhatsappChannel(
       };
     }
 
-    const supabase = await createClient();
+    // service_role: token write-only via column grants quebra no PostgREST.
+    // Authz fica em requireOrgContext + ownership + filtro por organization_id.
+    const supabase = createAdminClient();
 
     // Evita upsert cego em phone_number_id (poderia colidir/sobrescrever outro tenant).
     const { data: existingByPhone, error: lookupError } = await supabase
@@ -110,8 +113,7 @@ export async function upsertWhatsappChannel(
       is_active: parsed.data.is_active,
     };
 
-    // Token só no servidor; write-only via RLS column privileges.
-    // Nunca retornar o token ao client nas queries.
+    // Token só no servidor. Nunca retornar o token ao client nas queries.
     if (parsed.data.access_token?.trim()) {
       payload.access_token_encrypted = `enc:${parsed.data.access_token.trim()}`;
     }
