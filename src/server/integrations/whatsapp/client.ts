@@ -1,6 +1,7 @@
 import "server-only";
 
 import { WhatsappSendError } from "@/server/integrations/whatsapp/errors";
+import { normalizeWhatsappRecipient } from "@/server/integrations/whatsapp/phone";
 
 const GRAPH_API_VERSION = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
 
@@ -15,6 +16,7 @@ export async function sendWhatsappTextMessage(params: {
   toWaId: string;
   body: string;
 }): Promise<SendTextResult> {
+  const to = normalizeWhatsappRecipient(params.toWaId);
   const url = `https://graph.facebook.com/${GRAPH_API_VERSION}/${params.phoneNumberId}/messages`;
 
   let response: Response;
@@ -28,7 +30,7 @@ export async function sendWhatsappTextMessage(params: {
       body: JSON.stringify({
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: params.toWaId,
+        to,
         type: "text",
         text: {
           preview_url: false,
