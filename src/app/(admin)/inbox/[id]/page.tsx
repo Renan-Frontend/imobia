@@ -34,13 +34,16 @@ export default async function InboxThreadPage({
 
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <AutoRefresh intervalMs={2500} />
+        <AutoRefresh
+          intervalMs={2000}
+          organizationId={access.organizationId}
+        />
         <PageHeader
           title={title}
           description={
             contact?.phone || contact?.wa_id
-              ? `WhatsApp · ${contact.phone || contact.wa_id} · atualiza sozinho`
-              : "Thread da conversa · atualiza sozinho"
+              ? `WhatsApp · ${contact.phone || contact.wa_id} · atualiza na hora`
+              : "Thread da conversa · atualiza na hora"
           }
           actions={
             <div className="flex items-center gap-2">

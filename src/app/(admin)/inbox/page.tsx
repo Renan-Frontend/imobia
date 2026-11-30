@@ -32,13 +32,17 @@ export default async function InboxPage({
 
     return (
       <div>
-        <AutoRefresh intervalMs={4000} enabled={live} />
+        <AutoRefresh
+          intervalMs={2000}
+          enabled={live}
+          organizationId={live ? access.organizationId : undefined}
+        />
         <PageHeader
           title="Inbox"
           description={
             access.showExamples
               ? "Exemplos de conversas para você ver o atendimento."
-              : "Suas conversas reais do WhatsApp aparecem aqui · atualiza sozinho."
+              : "Suas conversas reais do WhatsApp aparecem aqui · atualiza na hora."
           }
           actions={
             <div className="flex flex-wrap gap-2 text-sm">
